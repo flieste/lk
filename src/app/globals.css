@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #f4f2ee;
+    color: rgba(0, 0, 0, 0.9);
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue",
+      "Fira Sans", Ubuntu, Oxygen, "Oxygen Sans", Cantarell, "Droid Sans",
+      "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Lucida Grande",
+      Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer components {
+  .li-card {
+    @apply bg-white border border-black/[0.08] rounded-[8px];
+  }
+
+  .li-btn-primary {
+    @apply inline-flex items-center justify-center rounded-full bg-[#0A66C2] px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] focus:outline-none focus:ring-2 focus:ring-[#0A66C2]/40 disabled:opacity-50;
+  }
+
+  .li-btn-outline-blue {
+    @apply inline-flex items-center justify-center rounded-full border border-[#0A66C2] bg-white px-4 py-1.5 text-sm font-semibold text-[#0A66C2] transition-colors hover:bg-[#0A66C2]/[0.08] hover:shadow-[inset_0_0_0_1px_#0A66C2] focus:outline-none;
+  }
+
+  .li-btn-outline-gray {
+    @apply inline-flex items-center justify-center rounded-full border border-black/60 bg-white px-4 py-1.5 text-sm font-semibold text-black/60 transition-colors hover:bg-black/[0.06] hover:text-black/90 hover:shadow-[inset_0_0_0_1px_rgba(0,0,0,0.6)] focus:outline-none;
+  }
+
+  .li-icon-btn {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-black/60 transition-colors hover:bg-black/[0.08] hover:text-black/90 focus:outline-none;
+  }
+
+  .li-input {
+    @apply w-full rounded-[4px] border border-black/40 bg-white px-3 py-1.5 text-sm text-black/90 placeholder:text-black/45 transition-colors hover:border-black/75 focus:border-[#0A66C2] focus:outline-none focus:ring-1 focus:ring-[#0A66C2];
+  }
+}
