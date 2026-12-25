@@ -32,19 +32,7 @@ export function formatMonthYear(date: MonthYear | null | undefined): string {
   return `${monthObj.short} ${date.year}`;
 }
 
-export function calculateDurationLabel(
-  start: MonthYear,
-  end: MonthYear | null,
-  current: boolean
-): string {
-  const now = new Date();
-  const endMonth = current || !end ? now.getMonth() + 1 : end.month;
-  const endYear = current || !end ? now.getFullYear() : end.year;
-
-  // LinkedIn incluye el mes de inicio y fin (+1)
-  const totalMonths =
-    (endYear - start.year) * 12 + (endMonth - start.month) + 1;
-
+export function formatTotalMonthsLabel(totalMonths: number): string {
   if (totalMonths <= 0) {
     return "menos de 1 mes";
   }
@@ -61,6 +49,52 @@ export function calculateDurationLabel(
   }
 
   return parts.join(" ");
+}
+
+export function calculateDurationLabel(
+  start: MonthYear,
+  end: MonthYear | null,
+  current: boolean
+): string {
+  const now = new Date();
+  const endMonth = current || !end ? now.getMonth() + 1 : end.month;
+  const endYear = current || !end ? now.getFullYear() : end.year;
+
+  // LinkedIn incluye el mes de inicio y fin (+1)
+  const totalMonths =
+    (endYear - start.year) * 12 + (endMonth - start.month) + 1;
+
+  return formatTotalMonthsLabel(totalMonths);
+}
+
+/**
+ * Calcula la duración total combinada de varios cargos en una misma empresa
+ * usando la unión de meses ocupados (evita contar dos veces el mes de transición).
+ */
+export function calculateGroupDurationLabel(
+  ranges: Array<{ start: MonthYear; end: MonthYear | null; current: boolean }>
+): string {
+  const now = new Date();
+  const nowMonth = now.getMonth() + 1;
+  const nowYear = now.getFullYear();
+
+  const occupiedMonths = new Set<number>();
+  const MAX_SPAN_PER_ROLE = 1200; // tope de seguridad (100 años)
+
+  for (const r of ranges) {
+    const startIdx = r.start.year * 12 + (r.start.month - 1);
+    const endYear = r.current || !r.end ? nowYear : r.end.year;
+    const endMonth = r.current || !r.end ? nowMonth : r.end.month;
+    const endIdx = endYear * 12 + (endMonth - 1);
+
+    if (endIdx < startIdx) continue;
+    const cappedEnd = Math.min(endIdx, startIdx + MAX_SPAN_PER_ROLE);
+    for (let m = startIdx; m <= cappedEnd; m++) {
+      occupiedMonths.add(m);
+    }
+  }
+
+  return formatTotalMonthsLabel(occupiedMonths.size);
 }
 
 export function formatDateRangeWithDuration(

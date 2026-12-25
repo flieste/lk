@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -18,7 +18,10 @@ import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { Modal } from "@/components/ui/Modal";
 import { MonthYearSelect } from "@/components/ui/MonthYearSelect";
 import { SectionHeader } from "@/components/ui/SectionHeader";
-import { formatDateRangeWithDuration } from "@/lib/dateUtils";
+import {
+  calculateGroupDurationLabel,
+  formatDateRangeWithDuration,
+} from "@/lib/dateUtils";
 import {
   EMPLOYMENT_TYPES,
   EmploymentType,
@@ -33,6 +36,16 @@ interface ExperienceSectionProps {
   onDelete: (id: string) => void;
   onReorder: (fromIndex: number, toIndex: number) => void;
   onNotify: (text: string, type?: "success" | "error") => void;
+}
+
+interface ExperienceGroup {
+  key: string;
+  companyName: string;
+  logoBase64: string | null;
+  commonEmploymentType: string | null;
+  commonLocation: string | null;
+  totalDuration: string;
+  entries: Array<{ item: ExperienceItem; originalIndex: number }>;
 }
 
 const currentYear = new Date().getFullYear();
@@ -52,6 +65,56 @@ function createEmptyExperience(): Omit<ExperienceItem, "id"> {
   };
 }
 
+function groupExperiencesByCompany(items: ExperienceItem[]): ExperienceGroup[] {
+  const map = new Map<string, Array<{ item: ExperienceItem; originalIndex: number }>>();
+  const order: string[] = [];
+
+  items.forEach((item, originalIndex) => {
+    const key = item.company.trim().toLowerCase() || `__item_${item.id}`;
+    if (!map.has(key)) {
+      map.set(key, []);
+      order.push(key);
+    }
+    map.get(key)!.push({ item, originalIndex });
+  });
+
+  return order.map((key) => {
+    const entries = map.get(key)!;
+    const companyName = entries[0].item.company;
+    const logoBase64 =
+      entries.find((e) => e.item.logoBase64)?.item.logoBase64 ?? null;
+
+    const uniqueTypes = Array.from(
+      new Set(entries.map((e) => e.item.employmentType).filter(Boolean))
+    );
+    const commonEmploymentType = uniqueTypes.length === 1 ? uniqueTypes[0] : null;
+
+    const uniqueLocations = Array.from(
+      new Set(entries.map((e) => e.item.location.trim()).filter(Boolean))
+    );
+    const commonLocation =
+      uniqueLocations.length === 1 ? uniqueLocations[0] : null;
+
+    const totalDuration = calculateGroupDurationLabel(
+      entries.map((e) => ({
+        start: e.item.startDate,
+        end: e.item.endDate,
+        current: e.item.current,
+      }))
+    );
+
+    return {
+      key,
+      companyName,
+      logoBase64,
+      commonEmploymentType,
+      commonLocation,
+      totalDuration,
+      entries,
+    };
+  });
+}
+
 export function ExperienceSection({
   items,
   previewMode,
@@ -69,6 +132,8 @@ export function ExperienceSection({
   const [skillsInput, setSkillsInput] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ExperienceItem | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  const groups = useMemo(() => groupExperiencesByCompany(items), [items]);
 
   const isEmpty = items.length === 0;
   if (isEmpty && (previewMode || !showEmptySections)) {
@@ -125,6 +190,58 @@ export function ExperienceSection({
     );
   };
 
+  const renderRoleControls = (item: ExperienceItem, originalIndex: number) => {
+    if (previewMode) return null;
+    return (
+      <div className="flex shrink-0 items-center gap-0.5">
+        <span
+          title="Arrastrá para reordenar"
+          className="hidden cursor-grab items-center justify-center p-1.5 text-black/35 hover:text-black/70 sm:inline-flex"
+        >
+          <GripVertical className="h-4 w-4" />
+        </span>
+        <button
+          type="button"
+          disabled={originalIndex === 0}
+          onClick={() => onReorder(originalIndex, originalIndex - 1)}
+          title="Subir"
+          aria-label="Subir experiencia"
+          className="li-icon-btn h-8 w-8 disabled:opacity-30"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          disabled={originalIndex === items.length - 1}
+          onClick={() => onReorder(originalIndex, originalIndex + 1)}
+          title="Bajar"
+          aria-label="Bajar experiencia"
+          className="li-icon-btn h-8 w-8 disabled:opacity-30"
+        >
+          <ArrowDown className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => openEditModal(item)}
+          title="Editar experiencia"
+          aria-label="Editar experiencia"
+          className="li-icon-btn h-8 w-8"
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setDeleteTarget(item)}
+          title="Eliminar experiencia"
+          aria-label="Eliminar experiencia"
+          className="li-icon-btn h-8 w-8 hover:text-[#CC1016]"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  };
+
   return (
     <>
       <Card id="section-experiences" className="p-6">
@@ -150,130 +267,229 @@ export function ExperienceSection({
           </div>
         ) : (
           <ul className="mt-4 divide-y divide-black/[0.08]">
-            {items.map((item, idx) => (
-              <li
-                key={item.id}
-                draggable={!previewMode}
-                onDragStart={() => setDragIndex(idx)}
-                onDragOver={(e) => {
-                  if (!previewMode) e.preventDefault();
-                }}
-                onDrop={() => {
-                  if (dragIndex !== null && dragIndex !== idx) {
-                    onReorder(dragIndex, idx);
-                  }
-                  setDragIndex(null);
-                }}
-                onDragEnd={() => setDragIndex(null)}
-                className={`group flex gap-3 py-4 first:pt-0 last:pb-0 ${
-                  dragIndex === idx ? "opacity-50" : ""
-                }`}
-              >
-                {/* Logo de la empresa */}
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-black/10 bg-[#EEF3F8]">
-                  {item.logoBase64 ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.logoBase64}
-                      alt={item.company}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <Building2 className="h-6 w-6 text-black/50" />
-                  )}
-                </div>
-
-                {/* Detalle del puesto */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-[16px] font-semibold leading-snug text-black/90">
-                        {item.role}
-                      </h3>
-                      <p className="text-[14px] text-black/90">
-                        {item.company}
-                        {item.employmentType ? ` · ${item.employmentType}` : ""}
-                      </p>
-                      <p className="text-[14px] text-black/60">
-                        {formatDateRangeWithDuration(
-                          item.startDate,
-                          item.endDate,
-                          item.current
-                        )}
-                      </p>
-                      {item.location && (
-                        <p className="text-[14px] text-black/60">
-                          {item.location}
-                        </p>
+            {groups.map((group) => {
+              // Caso 1: Un solo cargo en la empresa (vista clásica)
+              if (group.entries.length === 1) {
+                const { item, originalIndex } = group.entries[0];
+                return (
+                  <li
+                    key={item.id}
+                    draggable={!previewMode}
+                    onDragStart={() => setDragIndex(originalIndex)}
+                    onDragOver={(e) => {
+                      if (!previewMode) e.preventDefault();
+                    }}
+                    onDrop={() => {
+                      if (dragIndex !== null && dragIndex !== originalIndex) {
+                        onReorder(dragIndex, originalIndex);
+                      }
+                      setDragIndex(null);
+                    }}
+                    onDragEnd={() => setDragIndex(null)}
+                    className={`group flex gap-3 py-4 first:pt-0 last:pb-0 ${
+                      dragIndex === originalIndex ? "opacity-50" : ""
+                    }`}
+                  >
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-black/10 bg-[#EEF3F8]">
+                      {item.logoBase64 ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.logoBase64}
+                          alt={item.company}
+                          className="h-full w-full bg-white object-contain"
+                        />
+                      ) : (
+                        <Building2 className="h-6 w-6 text-black/50" />
                       )}
                     </div>
 
-                    {!previewMode && (
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <span
-                          title="Arrastrá para reordenar"
-                          className="hidden cursor-grab items-center justify-center p-1.5 text-black/35 hover:text-black/70 sm:inline-flex"
-                        >
-                          <GripVertical className="h-4 w-4" />
-                        </span>
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => onReorder(idx, idx - 1)}
-                          title="Subir"
-                          aria-label="Subir experiencia"
-                          className="li-icon-btn h-8 w-8 disabled:opacity-30"
-                        >
-                          <ArrowUp className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === items.length - 1}
-                          onClick={() => onReorder(idx, idx + 1)}
-                          title="Bajar"
-                          aria-label="Bajar experiencia"
-                          className="li-icon-btn h-8 w-8 disabled:opacity-30"
-                        >
-                          <ArrowDown className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(item)}
-                          title="Editar experiencia"
-                          aria-label="Editar experiencia"
-                          className="li-icon-btn h-8 w-8"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(item)}
-                          title="Eliminar experiencia"
-                          aria-label="Eliminar experiencia"
-                          className="li-icon-btn h-8 w-8 hover:text-[#CC1016]"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="text-[16px] font-semibold leading-snug text-black/90">
+                            {item.role}
+                          </h3>
+                          <p className="text-[14px] text-black/90">
+                            {item.company}
+                            {item.employmentType ? ` · ${item.employmentType}` : ""}
+                          </p>
+                          <p className="text-[14px] text-black/60">
+                            {formatDateRangeWithDuration(
+                              item.startDate,
+                              item.endDate,
+                              item.current
+                            )}
+                          </p>
+                          {item.location && (
+                            <p className="text-[14px] text-black/60">
+                              {item.location}
+                            </p>
+                          )}
+                        </div>
+
+                        {renderRoleControls(item, originalIndex)}
                       </div>
-                    )}
+
+                      {item.description && (
+                        <ExpandableText text={item.description} className="mt-2.5" />
+                      )}
+
+                      {item.skills.length > 0 && (
+                        <div className="mt-2.5 flex items-start gap-1.5 text-[14px] text-black/90">
+                          <Diamond className="mt-1 h-3.5 w-3.5 shrink-0 text-black/70" />
+                          <p className="leading-snug">
+                            <span className="font-semibold">Aptitudes: </span>
+                            {item.skills.join(" · ")}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              }
+
+              // Caso 2: Múltiples cargos en la misma organización (línea de tiempo conectada)
+              return (
+                <li key={group.key} className="py-4 first:pt-0 last:pb-0">
+                  {/* Encabezado de la empresa */}
+                  <div className="flex gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-black/10 bg-[#EEF3F8]">
+                      {group.logoBase64 ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={group.logoBase64}
+                          alt={group.companyName}
+                          className="h-full w-full bg-white object-contain"
+                        />
+                      ) : (
+                        <Building2 className="h-6 w-6 text-black/50" />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[16px] font-semibold leading-snug text-black/90">
+                        {group.companyName}
+                      </h3>
+                      <p className="text-[14px] text-black/90">
+                        {group.commonEmploymentType
+                          ? `${group.commonEmploymentType} · ${group.totalDuration}`
+                          : group.totalDuration}
+                      </p>
+                      {group.commonLocation && (
+                        <p className="text-[14px] text-black/60">
+                          {group.commonLocation}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
-                  {item.description && (
-                    <ExpandableText text={item.description} className="mt-2.5" />
-                  )}
+                  {/* Línea de tiempo de cargos dentro de la misma organización */}
+                  <div className="mt-3">
+                    {group.entries.map(({ item, originalIndex }, roleIdx) => {
+                      const isLast = roleIdx === group.entries.length - 1;
+                      return (
+                        <div
+                          key={item.id}
+                          draggable={!previewMode}
+                          onDragStart={() => setDragIndex(originalIndex)}
+                          onDragOver={(e) => {
+                            if (!previewMode) e.preventDefault();
+                          }}
+                          onDrop={() => {
+                            if (dragIndex !== null && dragIndex !== originalIndex) {
+                              onReorder(dragIndex, originalIndex);
+                            }
+                            setDragIndex(null);
+                          }}
+                          onDragEnd={() => setDragIndex(null)}
+                          className={`flex gap-3 ${
+                            dragIndex === originalIndex ? "opacity-50" : ""
+                          }`}
+                        >
+                          {/* Columna de línea y punto conector */}
+                          <div className="flex w-12 shrink-0 flex-col items-center">
+                            <span
+                              className="mt-2 h-2 w-2 shrink-0 rounded-full bg-black/35"
+                              aria-hidden="true"
+                            />
+                            {!isLast && (
+                              <span
+                                className="mt-1.5 w-[2px] flex-1 bg-black/15"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
 
-                  {item.skills.length > 0 && (
-                    <div className="mt-2.5 flex items-start gap-1.5 text-[14px] text-black/90">
-                      <Diamond className="mt-1 h-3.5 w-3.5 shrink-0 text-black/70" />
-                      <p className="leading-snug">
-                        <span className="font-semibold">Aptitudes: </span>
-                        {item.skills.join(" · ")}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </li>
-            ))}
+                          {/* Contenido del cargo */}
+                          <div
+                            className={`min-w-0 flex-1 ${
+                              !isLast ? "pb-5" : ""
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="text-[16px] font-semibold leading-snug text-black/90">
+                                    {item.role}
+                                  </h4>
+                                  {item.current && (
+                                    <span className="rounded-[4px] bg-black/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-black/70">
+                                      Actualidad
+                                    </span>
+                                  )}
+                                </div>
+
+                                {!group.commonEmploymentType &&
+                                  item.employmentType && (
+                                    <p className="text-[14px] text-black/90">
+                                      {item.employmentType}
+                                    </p>
+                                  )}
+
+                                <p className="text-[14px] text-black/60">
+                                  {formatDateRangeWithDuration(
+                                    item.startDate,
+                                    item.endDate,
+                                    item.current
+                                  )}
+                                </p>
+
+                                {!group.commonLocation && item.location && (
+                                  <p className="text-[14px] text-black/60">
+                                    {item.location}
+                                  </p>
+                                )}
+                              </div>
+
+                              {renderRoleControls(item, originalIndex)}
+                            </div>
+
+                            {item.description && (
+                              <ExpandableText
+                                text={item.description}
+                                className="mt-2.5"
+                              />
+                            )}
+
+                            {item.skills.length > 0 && (
+                              <div className="mt-2.5 flex items-start gap-1.5 text-[14px] text-black/90">
+                                <Diamond className="mt-1 h-3.5 w-3.5 shrink-0 text-black/70" />
+                                <p className="leading-snug">
+                                  <span className="font-semibold">
+                                    Aptitudes:{" "}
+                                  </span>
+                                  {item.skills.join(" · ")}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>
@@ -342,7 +558,12 @@ export function ExperienceSection({
             </select>
           </FormField>
 
-          <FormField label="Empresa u organización" htmlFor="exp-company" required>
+          <FormField
+            label="Empresa u organización"
+            htmlFor="exp-company"
+            required
+            hint="Si repetís exactamente el mismo nombre de empresa, los cargos se agrupan automáticamente con una línea de conexión."
+          >
             <input
               id="exp-company"
               type="text"
@@ -350,7 +571,7 @@ export function ExperienceSection({
               value={form.company}
               onChange={(e) => setForm({ ...form, company: e.target.value })}
               className="li-input"
-              placeholder="Ej: Pampa Fintech"
+              placeholder="Ej: MAHLE"
             />
           </FormField>
 
