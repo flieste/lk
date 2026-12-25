@@ -426,6 +426,7 @@ export function ExperienceSection({
             label="Logo de la empresa (opcional)"
             value={form.logoBase64}
             onChange={(logoBase64) => setForm({ ...form, logoBase64 })}
+            searchQuery={form.company}
             fallbackIcon={<Building2 className="h-6 w-6 text-black/50" />}
           />
         </form>

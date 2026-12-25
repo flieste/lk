@@ -390,6 +390,7 @@ export function CertificationsSection({
             label="Logo del emisor (opcional)"
             value={form.logoBase64}
             onChange={(logoBase64) => setForm({ ...form, logoBase64 })}
+            searchQuery={form.issuer}
             fallbackIcon={<Award className="h-6 w-6 text-black/50" />}
           />
         </form>

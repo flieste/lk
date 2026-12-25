@@ -368,6 +368,7 @@ export function EducationSection({
             label="Logo de la institución (opcional)"
             value={form.logoBase64}
             onChange={(logoBase64) => setForm({ ...form, logoBase64 })}
+            searchQuery={form.institution}
             fallbackIcon={<GraduationCap className="h-6 w-6 text-black/50" />}
           />
         </form>
