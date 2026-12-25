@@ -62,6 +62,7 @@ function createEmptyExperience(): Omit<ExperienceItem, "id"> {
     description: "",
     skills: [],
     logoBase64: null,
+    groupWithSameCompany: false,
   };
 }
 
@@ -70,7 +71,10 @@ function groupExperiencesByCompany(items: ExperienceItem[]): ExperienceGroup[] {
   const order: string[] = [];
 
   items.forEach((item, originalIndex) => {
-    const key = item.company.trim().toLowerCase() || `__item_${item.id}`;
+    const normalizedCompany = item.company.trim().toLowerCase();
+    const key = item.groupWithSameCompany && normalizedCompany
+      ? normalizedCompany
+      : `__item_${item.id}`;
     if (!map.has(key)) {
       map.set(key, []);
       order.push(key);
@@ -160,6 +164,7 @@ export function ExperienceSection({
       description: item.description,
       skills: item.skills,
       logoBase64: item.logoBase64,
+      groupWithSameCompany: Boolean(item.groupWithSameCompany),
     });
     setSkillsInput(item.skills.join(", "));
     setModalOpen(true);
@@ -562,7 +567,7 @@ export function ExperienceSection({
             label="Empresa u organización"
             htmlFor="exp-company"
             required
-            hint="Si repetís exactamente el mismo nombre de empresa, los cargos se agrupan automáticamente con una línea de conexión."
+            hint="Si querés unir varios cargos de esta empresa en una misma línea de tiempo, marcá la casilla de abajo en cada uno."
           >
             <input
               id="exp-company"
@@ -596,6 +601,18 @@ export function ExperienceSection({
               className="h-4 w-4 rounded accent-[#0A66C2]"
             />
             Actualmente trabajo aquí
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-black/90">
+            <input
+              type="checkbox"
+              checked={Boolean(form.groupWithSameCompany)}
+              onChange={(e) =>
+                setForm({ ...form, groupWithSameCompany: e.target.checked })
+              }
+              className="h-4 w-4 rounded accent-[#0A66C2]"
+            />
+            Agrupar con otros puestos de la misma empresa (línea de tiempo)
           </label>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

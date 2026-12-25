@@ -72,6 +72,7 @@ export interface ExperienceItem {
   description: string;
   skills: string[];
   logoBase64: string | null;
+  groupWithSameCompany?: boolean;
 }
 
 export interface EducationItem {
